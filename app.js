@@ -13,6 +13,7 @@ const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ
 const fmt = sec => { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
 const fmtMin = sec => sec < 60 ? `${Math.round(sec)} s` : sec < 3600 ? `${Math.round(sec / 60)} min` : `${Math.floor(sec / 3600)} h ${Math.round(sec % 3600 / 60)} min`;
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+const VERSION = '0.2'; // aumentare a ogni modifica
 const root = $('#app');
 
 /* ---------- icone ---------- */
@@ -208,12 +209,12 @@ function keepAudioAlive() {
 /* Tempi disponibili. Livelli: 3 = forte, 2 = medio, 1 = debole.
    In 6/8 e 12/8 ogni click corrisponde a una croma. */
 const METERS = {
-  '1': { label: '1 beat', pat: [3], hint: 'Un solo battito, sempre forte' },
-  '2/4': { label: '2/4', pat: [3, 1], hint: 'Forte · debole' },
-  '3/4': { label: '3/4', pat: [3, 1, 1], hint: 'Forte · debole · debole' },
-  '4/4': { label: '4/4', pat: [3, 1, 2, 1], hint: 'Forte · debole · medio · debole' },
-  '6/8': { label: '6/8', pat: [3, 1, 1, 2, 1, 1], hint: 'Forte sul 1, medio sul 4 · un click per croma' },
-  '12/8': { label: '12/8', pat: [3, 1, 1, 2, 1, 1, 2, 1, 1, 2, 1, 1], hint: 'Forte sul 1, medio su 4, 7 e 10 · un click per croma' },
+  '1': { label: '1 beat', pat: [3] },
+  '2/4': { label: '2/4', pat: [3, 1] },
+  '3/4': { label: '3/4', pat: [3, 1, 1] },
+  '4/4': { label: '4/4', pat: [3, 1, 2, 1] },
+  '6/8': { label: '6/8', pat: [3, 1, 1, 2, 1, 1] },
+  '12/8': { label: '12/8', pat: [3, 1, 1, 2, 1, 1, 2, 1, 1, 2, 1, 1] },
 };
 
 const Metro = {
@@ -367,7 +368,7 @@ function renderLibrary() {
   root.innerHTML = `
   <div class="lib">
     <header class="lib-head">
-      <div><h1>Pianoforte Moderno</h1><p class="sub" id="libsub"></p></div>
+      <div><h1>Pianoforte Moderno <span class="ver">${VERSION}</span></h1><p class="sub" id="libsub"></p></div>
       <div class="head-actions">
         <label class="search"><input id="q" type="search" placeholder="Cerca esercizio" value="${esc(S.q)}" aria-label="Cerca esercizio"></label>
         <button class="btn primary" data-act="import">${ic('plus')} Importa</button>
@@ -451,7 +452,7 @@ const statsText = ex => {
   const st = statsFor(ex.id);
   return st.n ? `Su questo esercizio: ${fmtMin(st.sec)} in ${st.n} ${st.n === 1 ? 'sessione' : 'sessioni'}` : 'Nessuna sessione registrata';
 };
-const PRESETS = [2, 5, 10, 15, 20];
+const PRESETS = [2, 5, 10, 15];
 
 function practiceHTML(ex) {
   return `
@@ -481,7 +482,6 @@ function practiceHTML(ex) {
           </div>
           <input id="bpmR" type="range" min="30" max="240" aria-label="Tempo">
           <div class="dots" id="dots"></div>
-          <p class="meterhint" id="meterHint"></p>
           <div class="seg" id="beatSeg" role="group" aria-label="Tempo">${Object.entries(METERS).map(([k, m]) => `<button data-b="${k}">${m.label}</button>`).join('')}</div>
           <div class="row"><div class="volrow">${ic('vol')}<input id="vol" type="range" min="0.1" max="1" step="0.05" aria-label="Volume"></div>
             <button class="playbtn" id="mPlay" aria-label="Avvia metronomo"></button></div>
@@ -536,7 +536,6 @@ function syncMetro() {
   $('#mPlay').innerHTML = ic(run ? 'stop' : 'play'); $('#mPlay').classList.toggle('running', run);
   $('#mPlay').setAttribute('aria-label', run ? 'Ferma metronomo' : 'Avvia metronomo');
   $$('#beatSeg button').forEach(b => b.classList.toggle('on', b.dataset.b === Metro.meter));
-  $('#meterHint').textContent = METERS[Metro.meter].hint;
   syncGo();
 }
 function syncTimer() {
@@ -715,7 +714,7 @@ function openSettings() {
     <h2>Impostazioni</h2>
     <button class="btn" id="sCats" style="justify-content:flex-start">Gestisci categorie</button>
     <p class="muted">Altre impostazioni arriveranno presto.</p>
-    <p class="muted" style="font-size:13px">Pianoforte Moderno · versione 2</p>
+    <p class="muted" style="font-size:13px">Pianoforte Moderno · versione ${VERSION}</p>
     <div class="actions"><button class="btn primary" id="sOk">Chiudi</button></div>`);
   m.q('#sOk').onclick = m.close;
   m.q('#sCats').onclick = () => { m.close(); openCats(); };

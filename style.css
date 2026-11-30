@@ -263,3 +263,5 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px;margin:0}
 }
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.lib-head h1 .ver{font:600 15px -apple-system,system-ui,sans-serif;color:var(--muted);letter-spacing:0;margin-left:6px;vertical-align:middle}
