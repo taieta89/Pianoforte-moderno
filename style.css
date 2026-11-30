@@ -265,3 +265,22 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px;margin:0}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
 .lib-head h1 .ver{font:600 15px -apple-system,system-ui,sans-serif;color:var(--muted);letter-spacing:0;margin-left:6px;vertical-align:middle}
+
+/* ---------- selettore tonalità / varianti ---------- */
+.pg.crop{position:relative}
+.pg.crop img{position:absolute;left:0;width:100%;height:auto}
+.secbar{
+  display:flex;align-items:center;gap:8px;background:var(--surface);border-bottom:1px solid var(--line);
+  padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));
+}
+.secbar .iconbtn{width:52px;height:48px;background:var(--surface2);flex:none}
+.secbar .iconbtn:disabled{opacity:.35}
+.secbar .btn{flex:none;min-height:48px}
+.secpick{
+  flex:1;min-width:0;height:48px;border-radius:12px;background:var(--surface2);
+  display:flex;align-items:center;justify-content:center;gap:10px;font-weight:700;font-size:19px;
+}
+.secpick:active{background:var(--accent-soft)}
+.secpick small{font-weight:600;color:var(--muted);font-size:14px}
+.secgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.secgrid .btn{min-height:52px;font-size:16px}

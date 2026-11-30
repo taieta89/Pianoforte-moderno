@@ -13,7 +13,7 @@ const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ
 const fmt = sec => { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
 const fmtMin = sec => sec < 60 ? `${Math.round(sec)} s` : sec < 3600 ? `${Math.round(sec / 60)} min` : `${Math.floor(sec / 3600)} h ${Math.round(sec % 3600 / 60)} min`;
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
-const VERSION = '0.2'; // aumentare a ogni modifica
+const VERSION = '0.3'; // aumentare a ogni modifica
 const root = $('#app');
 
 /* ---------- icone ---------- */
@@ -33,6 +33,8 @@ const P = {
   crop: '<path d="M7 3v14h14M3 7h14v14"/>',
   rotate: '<path d="M20 12a8 8 0 1 1-3-6.2M20 4v5h-5"/>',
   vol: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/>',
+  fwd: '<path d="M9 18l6-6-6-6"/>',
+  chev: '<path d="M6 9l6 6 6-6"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
 };
 const ic = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n].replace('class="f" ', 'fill="currentColor" stroke="none" ')}</svg>`;
@@ -126,6 +128,7 @@ async function load() {
         order: e.num, created: 0,
         pages: e.pages.map(([o, l]) => ({ t: 'pack', o, l, w: W, h: H })),
         thumb: { t: 'pack', o: e.thumb[0], l: e.thumb[1] },
+        sections: e.sections || [],
       });
       seeded.push(e.id);
     }
@@ -145,6 +148,15 @@ async function load() {
     }
     if (hasT) cats = cats.filter(c => c.id !== 'quarte');
     await DB.put('kv', cats, 'cats'); await DB.put('kv', 2, 'migrated');
+  }
+  // migrazione v3: tonalità/varianti per gli esercizi del libro già salvati sul dispositivo
+  const catVer = catalog ? (catalog.version || 1) : 0;
+  if (catalog && ((await DB.get('kv', 'catver').catch(() => 0)) || 0) < catVer) {
+    for (const e of catalog.exercises) {
+      const ex = await DB.get('ex', e.id);
+      if (ex) { ex.sections = e.sections || []; await DB.put('ex', ex); }
+    }
+    await DB.put('kv', catVer, 'catver');
   }
   S.cats = cats;
   S.exs = await DB.all('ex');
@@ -454,6 +466,84 @@ const statsText = ex => {
 };
 const PRESETS = [2, 5, 10, 15];
 
+/* ---------- sezioni (tonalità / varianti) ---------- */
+const secs = ex => (ex.sections && ex.sections.length > 1 ? ex.sections : null);
+const KIND = { variante: ['variante', 'varianti'], 'tonalità': ['tonalità', 'tonalità'], sezione: ['sezione', 'sezioni'] };
+const secKind = ex => {
+  const t = secs(ex)[0].t;
+  return /^Variante/i.test(t) ? 'variante' : (/(maggiore|minore)$/i.test(t) && !/II-V-I/.test(t) ? 'tonalità' : 'sezione');
+};
+function secBarHTML(ex) {
+  if (!secs(ex)) return '';
+  return `<div class="secbar" id="secbar">
+    <button class="iconbtn" data-s="prev" aria-label="Precedente">${ic('back')}</button>
+    <button class="secpick" data-s="pick" aria-haspopup="dialog"><span id="secName"></span><small id="secPos"></small>${ic('chev')}</button>
+    <button class="iconbtn" data-s="next" aria-label="Successiva">${ic('fwd')}</button>
+    <button class="btn" data-s="all" id="secAll"></button>
+  </div>`;
+}
+function syncSecBar() {
+  const ex = S.cur, ss = ex && secs(ex); if (!ss || !$('#secbar')) return;
+  const k = KIND[secKind(ex)], all = !!ex.secAll, i = clamp(ex.sec || 0, 0, ss.length - 1);
+  $('#secName').textContent = all ? `Tutte le ${k[1]}` : ss[i].t;
+  $('#secPos').textContent = all ? String(ss.length) : `${i + 1}/${ss.length}`;
+  $('[data-s=prev]').disabled = all || i === 0;
+  $('[data-s=next]').disabled = all || i === ss.length - 1;
+  $('#secAll').textContent = all ? 'Una alla volta' : 'Mostra tutte';
+}
+function setSection(i) {
+  const ex = S.cur, ss = ex && secs(ex); if (!ss) return;
+  ex.sec = clamp(i, 0, ss.length - 1); ex.secAll = false; saveExSoon(ex);
+  renderSheet(); syncSecBar();
+}
+function toggleAllSections() {
+  const ex = S.cur; if (!ex || !secs(ex)) return;
+  ex.secAll = !ex.secAll; saveExSoon(ex); renderSheet(); syncSecBar();
+}
+function openSecPicker() {
+  const ex = S.cur, ss = ex && secs(ex); if (!ss) return;
+  const kind = secKind(ex), cur = clamp(ex.sec || 0, 0, ss.length - 1);
+  const m = modal(`<h2>Scegli ${kind === 'tonalità' ? 'la tonalità' : kind === 'variante' ? 'la variante' : 'la sezione'}</h2>
+    <div class="secgrid">${ss.map((s, i) => `<button class="btn ${!ex.secAll && i === cur ? 'primary' : ''}" data-i="${i}">${esc(s.t)}</button>`).join('')}</div>
+    <div class="actions"><button class="btn" id="spAll">Mostra tutte</button><button class="btn" id="spClose">Chiudi</button></div>`);
+  m.box.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) { m.close(); setSection(+b.dataset.i); } });
+  m.q('#spAll').onclick = () => { m.close(); if (!ex.secAll) toggleAllSections(); };
+  m.q('#spClose').onclick = m.close;
+}
+function pageBlock(ex, i, y0 = 0, y1 = 1) {
+  const p = ex.pages[i], w = p.w || 1511, h = p.h || 2126, f = y1 - y0, full = y0 === 0 && y1 === 1;
+  return `<div class="pg ${full ? '' : 'crop'}" data-i="${i}" style="aspect-ratio:${w}/${(h * f).toFixed(1)}"><img alt="Pagina ${i + 1} di ${ex.pages.length}" decoding="async"${full ? '' : ` style="top:${(-y0 / f * 100).toFixed(3)}%"`}></div>`;
+}
+function updPgInd() {
+  const ind = $('#pgind'), sheet = $('#sheet'), ex = S.cur; if (!ind || !sheet || !ex) return;
+  const pgs = $$('.pg');
+  if ((secs(ex) && !ex.secAll) || pgs.length < 2) { ind.textContent = ''; return; }
+  const r = sheet.getBoundingClientRect(), mid = r.top + r.height * 0.4; let cur = 0;
+  pgs.forEach((p, i) => { if (p.getBoundingClientRect().top <= mid) cur = i; });
+  ind.textContent = `Pag. ${cur + 1}/${pgs.length}`;
+}
+function renderSheet() {
+  const ex = S.cur, ss = secs(ex), sheet = $('#sheet'), box = $('#pages'); if (!ex || !box) return;
+  let html = ex.notes ? `<div class="notes">${esc(ex.notes)}</div>` : '';
+  if (ss && !ex.secAll) {
+    const s = ss[clamp(ex.sec || 0, 0, ss.length - 1)];
+    html += s.parts.map(([i, y0, y1]) => pageBlock(ex, i, y0, y1)).join('');
+  } else html += ex.pages.map((_, i) => pageBlock(ex, i)).join('');
+  box.innerHTML = html;
+  sheet.scrollTop = 0; sheet.scrollLeft = 0;
+  if (S.io) S.io.disconnect();
+  const io = new IntersectionObserver(entries => {
+    for (const en of entries) if (en.isIntersecting) {
+      const i = +en.target.dataset.i, img = $('img', en.target);
+      refURL(ex.pages[i]).then(u => { if (u && !img.src) img.src = u; })
+        .catch(() => en.target.insertAdjacentHTML('beforeend', '<p class="empty">Immagine non disponibile</p>'));
+      io.unobserve(en.target);
+    }
+  }, { root: sheet, rootMargin: '200% 0px' });
+  $$('.pg', box).forEach(p => io.observe(p));
+  S.io = io; updPgInd();
+}
+
 function practiceHTML(ex) {
   return `
   <div class="practice" style="--zoom:${S.settings.zoom}">
@@ -466,11 +556,9 @@ function practiceHTML(ex) {
       <button class="iconbtn" id="pfav" data-act="fav" data-id="${ex.id}" aria-label="Preferito">${ic('star')}</button>
       <button class="iconbtn" data-p="edit" aria-label="Modifica esercizio">${ic('more')}</button>
     </header>
+    ${secBarHTML(ex)}
     <div class="pbody">
-      <div class="sheet" id="sheet"><div class="pages" id="pages">
-        ${ex.notes ? `<div class="notes">${esc(ex.notes)}</div>` : ''}
-        ${ex.pages.map((p, i) => `<div class="pg" data-i="${i}" style="aspect-ratio:${p.w || 1511}/${p.h || 2126}"><img alt="Pagina ${i + 1} di ${ex.pages.length}" decoding="async"></div>`).join('')}
-      </div></div>
+      <div class="sheet" id="sheet"><div class="pages" id="pages"></div></div>
       <aside class="panel">
         <button class="go" id="goAll"></button>
         <section class="pcard">
@@ -577,26 +665,21 @@ function hold(el, fn) {
 
 function bindPractice(ex) {
   const sheet = $('#sheet');
-  // caricamento lazy delle pagine
-  const io = new IntersectionObserver(entries => {
-    for (const en of entries) if (en.isIntersecting) {
-      const i = +en.target.dataset.i, img = $('img', en.target);
-      refURL(ex.pages[i]).then(u => { if (u && !img.src) img.src = u; }).catch(() => { en.target.insertAdjacentHTML('beforeend', '<p class="empty">Immagine non disponibile</p>'); });
-      io.unobserve(en.target);
-    }
-  }, { root: sheet, rootMargin: '200% 0px' });
-  $$('.pg').forEach(p => io.observe(p));
-  S.io = io;
+  if (secs(ex)) { ex.sec = clamp(ex.sec || 0, 0, secs(ex).length - 1); syncSecBar(); }
+  renderSheet(); // pagine o sezione scelta, con caricamento lazy
+  let rafP = 0; sheet.addEventListener('scroll', () => { cancelAnimationFrame(rafP); rafP = requestAnimationFrame(updPgInd); }, { passive: true });
+  syncPracticeBar();
 
-  // indicatore di pagina
-  const pgs = $$('.pg'), ind = $('#pgind');
-  const updInd = () => {
-    const r = sheet.getBoundingClientRect(), mid = r.top + r.height * 0.4;
-    let cur = 0; pgs.forEach((p, i) => { if (p.getBoundingClientRect().top <= mid) cur = i; });
-    ind.textContent = pgs.length > 1 ? `Pag. ${cur + 1}/${pgs.length}` : '';
-  };
-  let rafP = 0; sheet.addEventListener('scroll', () => { cancelAnimationFrame(rafP); rafP = requestAnimationFrame(updInd); }, { passive: true });
-  updInd(); syncPracticeBar();
+  // barra delle sezioni
+  const sb = $('#secbar');
+  if (sb) sb.addEventListener('click', e => {
+    const b = e.target.closest('[data-s]'); if (!b || b.disabled) return;
+    const a = b.dataset.s;
+    if (a === 'prev') setSection((ex.sec || 0) - 1);
+    else if (a === 'next') setSection((ex.sec || 0) + 1);
+    else if (a === 'pick') openSecPicker();
+    else if (a === 'all') toggleAllSections();
+  });
 
   // barra superiore
   $('.practice').addEventListener('click', e => {
