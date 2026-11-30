@@ -32,6 +32,7 @@ const P = {
   crop: '<path d="M7 3v14h14M3 7h14v14"/>',
   rotate: '<path d="M20 12a8 8 0 1 1-3-6.2M20 4v5h-5"/>',
   vol: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
 };
 const ic = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n].replace('class="f" ', 'fill="currentColor" stroke="none" ')}</svg>`;
 
@@ -94,7 +95,7 @@ const DB = (() => {
    ========================================================= */
 const S = {
   cats: [], exs: [], sessions: [], catalog: null,
-  settings: { bpm: 80, beats: 4, accent: true, vol: 0.8, mode: 'down', minutes: 5, zoom: 100 },
+  settings: { bpm: 80, meter: '4/4', vol: 0.8, mode: 'down', minutes: 5, zoom: 100 },
   filter: 'all', q: '', view: 'library', cur: null,
 };
 const saveSettings = debounce(() => DB.put('kv', S.settings, 'settings').catch(() => {}), 400);
@@ -104,6 +105,8 @@ const saveExSoon = debounce(ex => saveEx(ex), 500);
 
 async function load() {
   Object.assign(S.settings, (await DB.get('kv', 'settings').catch(() => null)) || {});
+  delete S.settings.beats; delete S.settings.accent; // vecchie opzioni, sostituite da "meter"
+  if (!METERS[S.settings.meter]) S.settings.meter = '4/4';
   let cats = await DB.get('kv', 'cats').catch(() => null);
   let catalog = null;
   try { const r = await fetch('catalog.json'); if (r.ok) catalog = await r.json(); } catch (e) { /* offline alla prima apertura */ }
@@ -126,6 +129,21 @@ async function load() {
       seeded.push(e.id);
     }
     await DB.put('kv', seeded, 'seeded');
+  }
+  // migrazione v2: nuove categorie (vale anche per i dati già salvati sul dispositivo)
+  if (((await DB.get('kv', 'migrated').catch(() => 0)) || 0) < 2) {
+    const rename = (id, from, to) => { const c = cats.find(x => x.id === id); if (c && c.name === from) c.name = to; };
+    rename('triadi', 'Triadi e arpeggi', 'Accordi e arpeggi');
+    rename('armoniz', 'Armonizzazione', 'Armonizzazione scale');
+    const hasT = cats.some(c => c.id === 'triadi'), hasS = cats.some(c => c.id === 'scale');
+    for (const ex of await DB.all('ex')) {
+      let ch = false;
+      if (hasT && ex.cat === 'quarte') { ex.cat = 'triadi'; ch = true; }
+      if (hasS && ex.id === 'b21' && ex.cat !== 'scale') { ex.cat = 'scale'; ch = true; }
+      if (ch) await DB.put('ex', ex);
+    }
+    if (hasT) cats = cats.filter(c => c.id !== 'quarte');
+    await DB.put('kv', cats, 'cats'); await DB.put('kv', 2, 'migrated');
   }
   S.cats = cats;
   S.exs = await DB.all('ex');
@@ -187,8 +205,21 @@ function keepAudioAlive() {
   } catch (e) { /* ignora */ }
 }
 
+/* Tempi disponibili. Livelli: 3 = forte, 2 = medio, 1 = debole.
+   In 6/8 e 12/8 ogni click corrisponde a una croma. */
+const METERS = {
+  '1': { label: '1 beat', pat: [3], hint: 'Un solo battito, sempre forte' },
+  '2/4': { label: '2/4', pat: [3, 1], hint: 'Forte · debole' },
+  '3/4': { label: '3/4', pat: [3, 1, 1], hint: 'Forte · debole · debole' },
+  '4/4': { label: '4/4', pat: [3, 1, 2, 1], hint: 'Forte · debole · medio · debole' },
+  '6/8': { label: '6/8', pat: [3, 1, 1, 2, 1, 1], hint: 'Forte sul 1, medio sul 4 · un click per croma' },
+  '12/8': { label: '12/8', pat: [3, 1, 1, 2, 1, 1, 2, 1, 1, 2, 1, 1], hint: 'Forte sul 1, medio su 4, 7 e 10 · un click per croma' },
+};
+
 const Metro = {
-  ctx: null, running: false, bpm: 80, beats: 4, accent: true, vol: 0.8,
+  ctx: null, running: false, bpm: 80, meter: '4/4', vol: 0.8,
+  get pat() { return METERS[this.meter].pat; },
+  get beats() { return this.pat.length; },
   next: 0, beat: 0, iv: null, queue: [], raf: 0, count: 0, onBeat: null, onState: null,
   prepare() {
     if (!this.ctx) {
@@ -230,9 +261,9 @@ const Metro = {
   },
   click(t, b) {
     const c = this.ctx, o = c.createOscillator(), g = c.createGain();
-    const acc = b === 0 && this.accent && this.beats > 1;
-    o.type = 'triangle'; o.frequency.value = acc ? 1568 : 1046;
-    const vol = Math.max(0.001, this.vol * (acc ? 1 : 0.65));
+    const lv = this.pat[b] || 1;
+    o.type = 'triangle'; o.frequency.value = { 3: 1568, 2: 1175, 1: 880 }[lv];
+    const vol = Math.max(0.001, this.vol * { 3: 1, 2: 0.75, 1: 0.5 }[lv]);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + 0.002);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
@@ -336,10 +367,11 @@ function renderLibrary() {
   root.innerHTML = `
   <div class="lib">
     <header class="lib-head">
-      <div><h1>Pianista</h1><p class="sub" id="libsub"></p></div>
+      <div><h1>Pianoforte Moderno</h1><p class="sub" id="libsub"></p></div>
       <div class="head-actions">
         <label class="search"><input id="q" type="search" placeholder="Cerca esercizio" value="${esc(S.q)}" aria-label="Cerca esercizio"></label>
         <button class="btn primary" data-act="import">${ic('plus')} Importa</button>
+        <button class="iconbtn settings" data-act="settings" aria-label="Impostazioni">${ic('gear')}</button>
       </div>
     </header>
     ${showHint ? `<div class="hint"><span>Per usarla come app a schermo intero, anche offline: tocca <b>Condividi</b> → <b>Aggiungi alla schermata Home</b>.</span><button class="iconbtn" data-act="hint" aria-label="Chiudi">${ic('x')}</button></div>` : ''}
@@ -405,6 +437,7 @@ root.addEventListener('click', e => {
   else if (act === 'open') openPractice(id);
   else if (act === 'import') openImport();
   else if (act === 'cats') openCats();
+  else if (act === 'settings') openSettings();
   else if (act === 'hint') { S.hintDismissed = true; DB.put('kv', true, 'hintDismissed').catch(() => {}); renderLibrary(); }
 });
 root.addEventListener('keydown', e => {
@@ -448,16 +481,14 @@ function practiceHTML(ex) {
           </div>
           <input id="bpmR" type="range" min="30" max="240" aria-label="Tempo">
           <div class="dots" id="dots"></div>
-          <div class="row between">
-            <div class="seg" id="beatSeg" aria-label="Battiti per misura">${[2, 3, 4, 6].map(n => `<button data-b="${n}">${n}</button>`).join('')}</div>
-            <button class="toggle" id="accent" aria-pressed="true">Accento</button>
-          </div>
+          <p class="meterhint" id="meterHint"></p>
+          <div class="seg" id="beatSeg" role="group" aria-label="Tempo">${Object.entries(METERS).map(([k, m]) => `<button data-b="${k}">${m.label}</button>`).join('')}</div>
           <div class="row"><div class="volrow">${ic('vol')}<input id="vol" type="range" min="0.1" max="1" step="0.05" aria-label="Volume"></div>
             <button class="playbtn" id="mPlay" aria-label="Avvia metronomo"></button></div>
         </section>
         <section class="pcard">
-          <div class="row between"><h4>Timer</h4>
-            <div class="seg" id="modeSeg"><button data-m="down">Rovescia</button><button data-m="up">Cronometro</button></div></div>
+          <div class="row between"><h4 id="tTitle">Timer</h4>
+            <div class="seg" id="modeSeg"><button data-m="down">Timer</button><button data-m="up">Cronometro</button></div></div>
           <div class="bpmrow">
             <button class="round sm" id="tM" aria-label="Meno un minuto">${ic('minus')}</button>
             <div class="time" id="tDisp">5:00</div>
@@ -466,8 +497,8 @@ function practiceHTML(ex) {
           <div class="bar"><i id="tBar"></i></div>
           <div class="presets" id="presets">${PRESETS.map(m => `<button data-min="${m}">${m} min</button>`).join('')}</div>
           <div class="row">
-            <button class="btn" id="tReset" style="flex:1">${ic('reset')} Azzera</button>
-            <button class="playbtn" id="tPlay" aria-label="Avvia timer"></button>
+            <button class="btn" id="tReset" style="flex:none">${ic('reset')} Azzera</button>
+            <button class="btn primary tplay" id="tPlay"></button>
           </div>
         </section>
         <p class="stats" id="pstats">${statsText(ex)}</p>
@@ -481,7 +512,7 @@ function openPractice(id) {
   S.cur = ex; S.view = 'practice';
   Timer.hardReset(); Metro.stop();
   Metro.bpm = ex.bpm || S.settings.bpm || 80;
-  Metro.beats = S.settings.beats; Metro.accent = S.settings.accent; Metro.vol = S.settings.vol;
+  Metro.meter = METERS[S.settings.meter] ? S.settings.meter : '4/4'; Metro.vol = S.settings.vol;
   Timer.mode = S.settings.mode; Timer.target = (S.settings.minutes || 5) * 60;
   history.pushState({ v: 'practice' }, '');
   root.innerHTML = practiceHTML(ex);
@@ -496,7 +527,7 @@ function syncPracticeBar() {
 
 function buildDots() {
   const d = $('#dots'); if (!d) return;
-  d.innerHTML = Array.from({ length: Metro.beats }, (_, i) => `<span class="dot ${i === 0 && Metro.accent ? 'first' : ''}"></span>`).join('');
+  d.innerHTML = Metro.pat.map(lv => `<span class="dot l${lv}"></span>`).join('');
 }
 function syncMetro() {
   if (!$('#bpmIn')) return;
@@ -504,8 +535,8 @@ function syncMetro() {
   const run = Metro.running;
   $('#mPlay').innerHTML = ic(run ? 'stop' : 'play'); $('#mPlay').classList.toggle('running', run);
   $('#mPlay').setAttribute('aria-label', run ? 'Ferma metronomo' : 'Avvia metronomo');
-  $$('#beatSeg button').forEach(b => b.classList.toggle('on', +b.dataset.b === Metro.beats));
-  $('#accent').setAttribute('aria-pressed', Metro.accent);
+  $$('#beatSeg button').forEach(b => b.classList.toggle('on', b.dataset.b === Metro.meter));
+  $('#meterHint').textContent = METERS[Metro.meter].hint;
   syncGo();
 }
 function syncTimer() {
@@ -514,8 +545,11 @@ function syncTimer() {
   d.textContent = fmt(down ? Math.ceil(Timer.shown / 1000) : Math.floor(Timer.shown / 1000));
   d.classList.toggle('done', Timer.done);
   $('#tBar').style.width = (down ? Math.min(100, Timer.elapsed / (Timer.target * 10)) : 0) + '%';
-  $('#tPlay').innerHTML = ic(Timer.running ? 'pause' : 'play'); $('#tPlay').classList.toggle('running', Timer.running);
-  $('#tPlay').setAttribute('aria-label', Timer.running ? 'Pausa' : 'Avvia timer');
+  const nm = down ? 'timer' : 'cronometro';
+  $('#tTitle').textContent = down ? 'Timer' : 'Cronometro';
+  const lbl = Timer.running ? `Pausa ${nm}` : Timer.done ? `Riavvia ${nm}` : Timer.elapsed > 0 ? `Riprendi ${nm}` : `Avvia ${nm}`;
+  $('#tPlay').innerHTML = `${ic(Timer.running ? 'pause' : 'play')} ${lbl}`; $('#tPlay').classList.toggle('running', Timer.running);
+  $('#tPlay').setAttribute('aria-label', lbl);
   $$('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.m === Timer.mode));
   $('#presets').style.display = down ? '' : 'none';
   $('#tM').style.visibility = $('#tP').style.visibility = down ? 'visible' : 'hidden';
@@ -526,7 +560,7 @@ function syncGo() {
   const g = $('#goAll'); if (!g) return;
   const any = Timer.running || Metro.running;
   g.classList.toggle('running', any);
-  g.innerHTML = any ? `${ic('stop')} Ferma tutto` : `${ic('play')} Avvia timer + metronomo`;
+  g.innerHTML = any ? `${ic('stop')} Ferma tutto` : `${ic('play')} Avvia ${Timer.mode === 'down' ? 'timer' : 'cronometro'} + metronomo`;
   wakeLock(any);
 }
 
@@ -588,11 +622,10 @@ function bindPractice(ex) {
   $('#mPlay').addEventListener('click', () => (Metro.running ? Metro.stop() : Metro.start()));
   $('#beatSeg').addEventListener('click', e => {
     const b = e.target.closest('[data-b]'); if (!b) return;
-    Metro.beats = +b.dataset.b; S.settings.beats = Metro.beats; saveSettings();
+    Metro.meter = b.dataset.b; S.settings.meter = Metro.meter; saveSettings();
     if (Metro.running) Metro.beat = 0;
     buildDots(); syncMetro();
   });
-  $('#accent').addEventListener('click', () => { Metro.accent = !Metro.accent; S.settings.accent = Metro.accent; saveSettings(); buildDots(); syncMetro(); });
   let taps = [];
   $('#mTap').addEventListener('click', () => {
     const now = performance.now();
@@ -674,6 +707,18 @@ function openEdit(ex) {
     await DB.del('ex', ex.id); S.exs = S.exs.filter(e => e.id !== ex.id);
     m.close(); Timer.hardReset(); Metro.stop(); S.cur = null; history.back(); toast('Esercizio eliminato');
   };
+}
+
+/* ---------- impostazioni (segnaposto per le funzioni future) ---------- */
+function openSettings() {
+  const m = modal(`
+    <h2>Impostazioni</h2>
+    <button class="btn" id="sCats" style="justify-content:flex-start">Gestisci categorie</button>
+    <p class="muted">Altre impostazioni arriveranno presto.</p>
+    <p class="muted" style="font-size:13px">Pianoforte Moderno · versione 2</p>
+    <div class="actions"><button class="btn primary" id="sOk">Chiudi</button></div>`);
+  m.q('#sOk').onclick = m.close;
+  m.q('#sCats').onclick = () => { m.close(); openCats(); };
 }
 
 /* ---------- gestione categorie ---------- */

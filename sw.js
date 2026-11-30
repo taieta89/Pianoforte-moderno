@@ -1,5 +1,5 @@
 /* Service worker: l'app funziona offline dopo la prima apertura */
-const CACHE = 'pianista-v1';
+const CACHE = 'pianista-v2';
 const CORE = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json', 'catalog.json',
   'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'spartiti.pack'];
 

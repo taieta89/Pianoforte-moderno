@@ -58,7 +58,7 @@ button:disabled{opacity:.4;cursor:default}
 .lib{max-width:1180px;margin:0 auto;
   padding:max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) 64px max(24px,env(safe-area-inset-left))}
 .lib-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
-.lib-head h1{font-size:40px;line-height:1.05}
+.lib-head h1{font-size:38px;line-height:1.05}
 .lib-head .sub{color:var(--muted);margin-top:4px}
 .head-actions{display:flex;gap:10px;align-items:center}
 .search{position:relative;display:block}
@@ -149,13 +149,16 @@ button:disabled{opacity:.4;cursor:default}
 .bpm input::-webkit-inner-spin-button{-webkit-appearance:none}
 .bpm small{display:block;color:var(--muted);font-weight:700;letter-spacing:.12em;font-size:12px}
 input[type=range]{width:100%;accent-color:var(--accent);height:28px;margin:0}
-.dots{display:flex;gap:10px;justify-content:center;min-height:22px}
-.dot{width:20px;height:20px;border-radius:50%;background:var(--surface2);border:2px solid var(--line);transition:background .08s}
-.dot.first{border-color:var(--accent)}
+.dots{display:flex;gap:8px;justify-content:center;align-items:center;min-height:26px;flex-wrap:wrap}
+.dot{border-radius:50%;background:var(--surface2);border:2px solid var(--line);transition:background .08s;flex:none}
+.dot.l3{width:26px;height:26px;border-color:var(--accent)}
+.dot.l2{width:19px;height:19px;border-color:var(--muted)}
+.dot.l1{width:13px;height:13px}
+.meterhint{text-align:center;font-size:13px;color:var(--muted);min-height:18px}
 .dot.on{animation:beat .22s ease-out}
 @keyframes beat{0%{background:var(--accent);transform:scale(1.35)}100%{background:var(--surface2);transform:scale(1)}}
 .seg{display:inline-flex;background:var(--surface2);border-radius:12px;padding:3px;gap:2px}
-.seg button{min-width:40px;height:36px;padding:0 10px;border-radius:9px;font-weight:600;font-size:15px}
+.seg button{min-width:40px;height:36px;padding:0 9px;border-radius:9px;font-weight:600;font-size:15px}
 .seg button.on{background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.2)}
 .toggle{height:36px;padding:0 14px;border-radius:18px;font-weight:600;font-size:14px;background:var(--surface2)}
 .toggle[aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}
@@ -173,6 +176,11 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px;margin:0}
 .presets{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
 .presets button{height:34px;padding:0 12px;border-radius:17px;background:var(--surface2);font-weight:600;font-size:14px}
 .presets button.on{background:var(--accent-soft);color:var(--accent)}
+.tplay{flex:1;min-width:0;min-height:58px;font-size:16px;white-space:nowrap;padding:0 12px}
+.tplay.running{background:var(--ink);color:var(--bg)}
+#beatSeg{display:flex}
+#beatSeg button{flex:1;padding:0 4px;white-space:nowrap;font-size:14px;min-width:0}
+#beatSeg button[data-b="1"]{flex:1.7}
 .stats{font-size:13px;color:var(--muted);text-align:center}
 .round.sm{width:48px;height:48px}
 
