@@ -13,7 +13,7 @@ const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ
 const fmt = sec => { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
 const fmtMin = sec => sec < 60 ? `${Math.round(sec)} s` : sec < 3600 ? `${Math.round(sec / 60)} min` : `${Math.floor(sec / 3600)} h ${Math.round(sec % 3600 / 60)} min`;
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
-const VERSION = '0.3'; // aumentare a ogni modifica
+const VERSION = '0.4'; // aumentare a ogni modifica
 const root = $('#app');
 
 /* ---------- icone ---------- */
@@ -33,6 +33,7 @@ const P = {
   crop: '<path d="M7 3v14h14M3 7h14v14"/>',
   rotate: '<path d="M20 12a8 8 0 1 1-3-6.2M20 4v5h-5"/>',
   vol: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/>',
+  keys: '<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M10.64 5v14M5.21 13v6M7.93 13v6M13.36 13v6M16.07 13v6M18.79 13v6" stroke-width="1.3"/><g fill="currentColor" stroke="none"><rect x="4.3" y="5" width="1.8" height="8" rx=".5"/><rect x="7" y="5" width="1.8" height="8" rx=".5"/><rect x="12.45" y="5" width="1.8" height="8" rx=".5"/><rect x="15.15" y="5" width="1.8" height="8" rx=".5"/><rect x="17.9" y="5" width="1.8" height="8" rx=".5"/></g>',
   fwd: '<path d="M9 18l6-6-6-6"/>',
   chev: '<path d="M6 9l6 6 6-6"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
@@ -347,7 +348,7 @@ async function flushSession() {
   try { const id = await DB.put('sessions', rec); if (id !== undefined) rec.id = id; } catch (e) { /* ignora */ }
   S.sessions.push(rec);
   toast(`Sessione salvata: ${fmt(rec.sec)} a ${rec.bpm} BPM`);
-  const st = $('#pstats'); if (st) st.innerHTML = statsText(ex);
+  const cl = $('.ptitle .cat'); if (cl) cl.innerHTML = catLine(ex);
 }
 
 /* =========================================================
@@ -374,20 +375,31 @@ const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platfor
 const standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const byOrder = (a, b) => (a.order || 0) - (b.order || 0);
 
+function renderHome() {
+  S.view = 'home'; S.cur = null;
+  const showHint = isIOS && !standalone && !S.hintDismissed, t = todaySec();
+  root.innerHTML = `
+  <div class="home">
+    <header class="home-head">
+      <div><h1>Pianoforte Moderno <span class="ver">${VERSION}</span></h1>
+        <p class="sub">${t ? `Oggi hai studiato ${fmtMin(t)}` : 'Buon studio!'}</p></div>
+      <button class="iconbtn settings" data-act="settings" aria-label="Impostazioni">${ic('gear')}</button>
+    </header>
+    ${showHint ? `<div class="hint"><span>Per usarla come app a schermo intero, anche offline: tocca <b>Condividi</b> → <b>Aggiungi alla schermata Home</b>.</span><button class="iconbtn" data-act="hint" aria-label="Chiudi">${ic('x')}</button></div>` : ''}
+    <nav class="tiles" aria-label="Sezioni">
+      <button class="tile" data-act="go-ex"><span class="tile-ic">${ic('keys')}</span><span class="tile-name">Esercizi</span></button>
+    </nav>
+  </div>`;
+}
+
 function renderLibrary() {
   S.view = 'library'; S.cur = null;
-  const showHint = isIOS && !standalone && !S.hintDismissed;
   root.innerHTML = `
   <div class="lib">
     <header class="lib-head">
-      <div><h1>Pianoforte Moderno <span class="ver">${VERSION}</span></h1><p class="sub" id="libsub"></p></div>
-      <div class="head-actions">
-        <label class="search"><input id="q" type="search" placeholder="Cerca esercizio" value="${esc(S.q)}" aria-label="Cerca esercizio"></label>
-        <button class="btn primary" data-act="import">${ic('plus')} Importa</button>
-        <button class="iconbtn settings" data-act="settings" aria-label="Impostazioni">${ic('gear')}</button>
-      </div>
+      <div class="lib-title"><button class="back" data-act="home" aria-label="Torna alla home">${ic('back')} Home</button><h1>Esercizi</h1></div>
+      <label class="search"><input id="q" type="search" placeholder="Cerca esercizio" value="${esc(S.q)}" aria-label="Cerca esercizio"></label>
     </header>
-    ${showHint ? `<div class="hint"><span>Per usarla come app a schermo intero, anche offline: tocca <b>Condividi</b> → <b>Aggiungi alla schermata Home</b>.</span><button class="iconbtn" data-act="hint" aria-label="Chiudi">${ic('x')}</button></div>` : ''}
     <nav class="chips" id="chips"></nav>
     <div id="list"></div>
   </div>`;
@@ -396,14 +408,11 @@ function renderLibrary() {
 }
 
 function renderList() {
-  const sub = $('#libsub');
-  if (sub) sub.textContent = `${S.exs.length} esercizi · oggi ${todaySec() ? fmtMin(todaySec()) : '0 min'}`;
   if (S.filter !== 'all' && S.filter !== 'fav' && !S.cats.some(c => c.id === S.filter)) S.filter = 'all';
   $('#chips').innerHTML =
     `<button class="chip ${S.filter === 'all' ? 'on' : ''}" data-act="chip" data-v="all">Tutti</button>` +
     `<button class="chip ${S.filter === 'fav' ? 'on' : ''}" data-act="chip" data-v="fav">★ Preferiti</button>` +
-    S.cats.map(c => `<button class="chip ${S.filter === c.id ? 'on' : ''}" data-act="chip" data-v="${esc(c.id)}">${esc(c.name)}</button>`).join('') +
-    `<button class="chip edit" data-act="cats">Gestisci categorie</button>`;
+    S.cats.map(c => `<button class="chip ${S.filter === c.id ? 'on' : ''}" data-act="chip" data-v="${esc(c.id)}">${esc(c.name)}</button>`).join('');
 
   const q = norm(S.q);
   let list = S.exs.filter(e => !q || norm(e.title + ' ' + (e.notes || '')).includes(q));
@@ -422,21 +431,12 @@ function renderList() {
     if (rest.length) groups.push({ name: 'Senza categoria', items: rest });
   } else if (list.length) groups = [{ name: catName(S.filter), items: list }];
 
-  const card = e => {
-    const st = statsFor(e.id);
-    const meta = [`${e.pages.length} ${e.pages.length === 1 ? 'pagina' : 'pagine'}`, e.bpm ? `${e.bpm} BPM` : '', st.sec ? fmtMin(st.sec) + ' di studio' : ''].filter(Boolean).join(' · ');
-    return `<article class="card" data-act="open" data-id="${e.id}" tabindex="0" role="button" aria-label="Apri ${esc(e.title)}">
-      <div class="thumb"><img alt="" data-thumb="${e.id}">${e.num ? `<span class="num">Es. ${e.num}</span>` : ''}
-        <button class="star ${e.fav ? 'on' : ''}" data-act="fav" data-id="${e.id}" aria-label="Preferito" aria-pressed="${!!e.fav}">${ic('star')}</button></div>
-      <div class="card-body"><h3>${esc(e.title)}</h3><p class="meta">${esc(meta)}</p></div></article>`;
-  };
+  const card = e => `<article class="card" data-act="open" data-id="${e.id}" tabindex="0" role="button" aria-label="Apri ${esc(e.title)}">
+      <h3>${esc(e.title)}</h3>
+      <button class="star ${e.fav ? 'on' : ''}" data-act="fav" data-id="${e.id}" aria-label="Preferito" aria-pressed="${!!e.fav}">${ic('star')}</button></article>`;
   $('#list').innerHTML = groups.length
     ? groups.map(g => `<section class="group"><h2>${esc(g.name)} <small>${g.items.length}</small></h2><div class="grid">${g.items.map(card).join('')}</div></section>`).join('')
-    : `<div class="empty">${S.filter === 'fav' ? 'Nessun preferito: tocca la stella su un esercizio.' : q ? 'Nessun esercizio corrisponde alla ricerca.' : 'Nessun esercizio in questa categoria. Usa “Importa” per aggiungerne.'}</div>`;
-  $$('img[data-thumb]').forEach(img => {
-    const ex = S.exs.find(e => e.id === img.dataset.thumb);
-    if (ex && ex.thumb) refURL(ex.thumb).then(u => { if (u) img.src = u; }).catch(() => {});
-  });
+    : `<div class="empty">${S.filter === 'fav' ? 'Nessun preferito: tocca la stella su un esercizio.' : q ? 'Nessun esercizio corrisponde alla ricerca.' : 'Nessun esercizio in questa categoria.'}</div>`;
 }
 
 root.addEventListener('click', e => {
@@ -448,10 +448,10 @@ root.addEventListener('click', e => {
     if (S.view === 'library') renderList(); else syncPracticeBar();
   } else if (act === 'chip') { S.filter = el.dataset.v; renderList(); }
   else if (act === 'open') openPractice(id);
-  else if (act === 'import') openImport();
-  else if (act === 'cats') openCats();
+  else if (act === 'go-ex') { history.pushState({ v: 'lib' }, ''); renderLibrary(); }
+  else if (act === 'home') history.back();
   else if (act === 'settings') openSettings();
-  else if (act === 'hint') { S.hintDismissed = true; DB.put('kv', true, 'hintDismissed').catch(() => {}); renderLibrary(); }
+  else if (act === 'hint') { S.hintDismissed = true; DB.put('kv', true, 'hintDismissed').catch(() => {}); renderHome(); }
 });
 root.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.card')) { e.preventDefault(); openPractice(e.target.dataset.id); }
@@ -465,6 +465,7 @@ const statsText = ex => {
   return st.n ? `Su questo esercizio: ${fmtMin(st.sec)} in ${st.n} ${st.n === 1 ? 'sessione' : 'sessioni'}` : 'Nessuna sessione registrata';
 };
 const PRESETS = [2, 5, 10, 15];
+const catLine = ex => { const st = statsFor(ex.id); return esc(catName(ex.cat)) + (st.n ? ` · ${fmtMin(st.sec)} di studio` : ''); };
 
 /* ---------- sezioni (tonalità / varianti) ---------- */
 const secs = ex => (ex.sections && ex.sections.length > 1 ? ex.sections : null);
@@ -548,8 +549,8 @@ function practiceHTML(ex) {
   return `
   <div class="practice" style="--zoom:${S.settings.zoom}">
     <header class="pbar">
-      <button class="back" data-p="back" aria-label="Torna alla libreria">${ic('back')} Libreria</button>
-      <div class="ptitle"><span class="cat">${esc(catName(ex.cat))}${ex.num ? ' · Es. ' + ex.num : ''}</span><h2>${esc(ex.title)}</h2></div>
+      <button class="back" data-p="back" aria-label="Torna agli esercizi">${ic('back')} Esercizi</button>
+      <div class="ptitle"><span class="cat">${catLine(ex)}</span><h2>${esc(ex.title)}</h2></div>
       <span class="pgind" id="pgind"></span>
       <button class="iconbtn zoom" data-p="zout" aria-label="Riduci spartito">A−</button>
       <button class="iconbtn zoom" data-p="zin" aria-label="Ingrandisci spartito">A+</button>
@@ -559,22 +560,21 @@ function practiceHTML(ex) {
     ${secBarHTML(ex)}
     <div class="pbody">
       <div class="sheet" id="sheet"><div class="pages" id="pages"></div></div>
-      <aside class="panel">
-        <button class="go" id="goAll"></button>
-        <section class="pcard">
+      <div class="dock" id="dock">
+        <section class="pcard metro">
           <div class="row between"><h4>Metronomo</h4><button class="pill" id="mTap">Tap tempo</button></div>
-          <div class="bpmrow">
-            <button class="round" id="bpmM" aria-label="Rallenta">${ic('minus')}</button>
+          <div class="mrow">
+            <button class="round sm" id="bpmM" aria-label="Rallenta">${ic('minus')}</button>
             <div class="bpm"><input id="bpmIn" type="number" inputmode="numeric" min="30" max="240" aria-label="Battiti al minuto"><small>BPM</small></div>
-            <button class="round" id="bpmP" aria-label="Accelera">${ic('plus')}</button>
+            <button class="round sm" id="bpmP" aria-label="Accelera">${ic('plus')}</button>
+            <span class="grow"></span>
+            <button class="playbtn" id="mPlay" aria-label="Avvia metronomo"></button>
           </div>
-          <input id="bpmR" type="range" min="30" max="240" aria-label="Tempo">
-          <div class="dots" id="dots"></div>
-          <div class="seg" id="beatSeg" role="group" aria-label="Tempo">${Object.entries(METERS).map(([k, m]) => `<button data-b="${k}">${m.label}</button>`).join('')}</div>
-          <div class="row"><div class="volrow">${ic('vol')}<input id="vol" type="range" min="0.1" max="1" step="0.05" aria-label="Volume"></div>
-            <button class="playbtn" id="mPlay" aria-label="Avvia metronomo"></button></div>
+          <div class="mrow2"><input id="bpmR" type="range" min="30" max="240" aria-label="Tempo"><div class="volrow">${ic('vol')}<input id="vol" type="range" min="0.1" max="1" step="0.05" aria-label="Volume"></div></div>
+          <div class="mrow3"><div class="dots" id="dots"></div>
+            <div class="seg" id="beatSeg" role="group" aria-label="Tempo">${Object.entries(METERS).map(([k, m]) => `<button data-b="${k}">${m.label}</button>`).join('')}</div></div>
         </section>
-        <section class="pcard">
+        <section class="pcard timer">
           <div class="row between"><h4 id="tTitle">Timer</h4>
             <div class="seg" id="modeSeg"><button data-m="down">Timer</button><button data-m="up">Cronometro</button></div></div>
           <div class="bpmrow">
@@ -589,8 +589,8 @@ function practiceHTML(ex) {
             <button class="btn primary tplay" id="tPlay"></button>
           </div>
         </section>
-        <p class="stats" id="pstats">${statsText(ex)}</p>
-      </aside>
+        <button class="go" id="goAll"></button>
+      </div>
     </div>
   </div>`;
 }
@@ -749,7 +749,7 @@ async function closePractice() {
   Timer.hardReset();
   renderLibrary();
 }
-window.addEventListener('popstate', () => { if (S.view === 'practice') closePractice(); });
+window.addEventListener('popstate', () => { if (S.view === 'practice') closePractice(); else if (S.view === 'library') renderHome(); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') { syncTimer(); if (Timer.running || Metro.running) wakeLock(true); if (Metro.ctx && Metro.running && Metro.ctx.state !== 'running') Metro.ctx.resume(); }
 });
@@ -774,7 +774,7 @@ function openEdit(ex) {
   m.q('#eSave').onclick = async () => {
     ex.title = m.q('#eTitle').value.trim() || ex.title; ex.cat = m.q('#eCat').value; ex.notes = m.q('#eNotes').value.trim();
     await saveEx(ex); m.close();
-    const t = $('.ptitle'); if (t) t.innerHTML = `<span class="cat">${esc(catName(ex.cat))}${ex.num ? ' · Es. ' + ex.num : ''}</span><h2>${esc(ex.title)}</h2>`;
+    const t = $('.ptitle'); if (t) t.innerHTML = `<span class="cat">${catLine(ex)}</span><h2>${esc(ex.title)}</h2>`;
     let n = $('.notes');
     if (ex.notes) { if (!n) { n = document.createElement('div'); n.className = 'notes'; $('#pages').prepend(n); } n.textContent = ex.notes; } else if (n) n.remove();
     toast('Modifiche salvate');
@@ -795,12 +795,10 @@ function openEdit(ex) {
 function openSettings() {
   const m = modal(`
     <h2>Impostazioni</h2>
-    <button class="btn" id="sCats" style="justify-content:flex-start">Gestisci categorie</button>
     <p class="muted">Altre impostazioni arriveranno presto.</p>
     <p class="muted" style="font-size:13px">Pianoforte Moderno · versione ${VERSION}</p>
     <div class="actions"><button class="btn primary" id="sOk">Chiudi</button></div>`);
   m.q('#sOk').onclick = m.close;
-  m.q('#sCats').onclick = () => { m.close(); openCats(); };
 }
 
 /* ---------- gestione categorie ---------- */
@@ -1073,6 +1071,6 @@ function openCrop(page, done) {
   }
   try { S.hintDismissed = !!(await DB.get('kv', 'hintDismissed')); } catch (e) { /* ignora */ }
   try { await load(); } catch (e) { console.error(e); root.innerHTML = '<div class="empty">Errore nel caricamento dei dati.</div>'; return; }
-  renderLibrary();
+  renderHome();
   window.App = { S, Metro, Timer, DB }; // utile per debug
 })();

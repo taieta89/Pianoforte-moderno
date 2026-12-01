@@ -284,3 +284,75 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px;margin:0}
 .secpick small{font-weight:600;color:var(--muted);font-size:14px}
 .secgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .secgrid .btn{min-height:52px;font-size:16px}
+
+/* ======================= v0.4 ======================= */
+.back{display:inline-flex;align-items:center;gap:2px;font-weight:600;padding:0 10px 0 4px;height:44px;border-radius:12px;color:var(--accent)}
+
+/* ---------- home ---------- */
+.home{max-width:1000px;margin:0 auto;
+  padding:max(28px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) 48px max(24px,env(safe-area-inset-left))}
+.home-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:40px}
+.home-head h1{font-size:38px;line-height:1.05}
+.home-head .sub{color:var(--muted);margin-top:6px}
+.home-head h1 .ver{font:600 15px -apple-system,system-ui,sans-serif;color:var(--muted);letter-spacing:0;margin-left:6px;vertical-align:middle}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,220px));gap:22px}
+.tile{
+  aspect-ratio:1/1;border-radius:30px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:var(--ink);
+}
+.tile:active{transform:scale(.97)}
+.tile-ic{width:96px;height:96px;border-radius:26px;background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;justify-content:center}
+.tile-ic .ic{width:58px;height:58px;stroke-width:1.5}
+.tile-name{font:600 23px ui-serif,"New York",Georgia,serif}
+
+/* ---------- elenco esercizi: solo titoli ---------- */
+.lib-head{align-items:flex-end}
+.lib-title{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.lib-title .back{margin-left:-4px}
+.grid{grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.card{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 18px;min-height:68px}
+.card h3{flex:1;min-width:0;font-size:18px;line-height:1.25;margin:0}
+.card .star{position:static;flex:none;background:none;color:var(--muted)}
+.card .star.on{color:var(--accent)}
+
+/* ---------- vista di studio: spartito a tutta larghezza, comandi in basso ---------- */
+.pbody{flex-direction:column}
+.sheet{min-height:0;padding:10px 8px 24px}
+.notes{max-width:none}
+.dock{
+  flex:none;display:grid;gap:10px;align-items:stretch;background:var(--bg);border-top:1px solid var(--line);
+  padding:10px max(12px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) 148px;grid-template-areas:"metro timer go";
+}
+.dock .metro{grid-area:metro}.dock .timer{grid-area:timer}
+.dock .go{grid-area:go;flex-direction:column;text-align:center;line-height:1.25;font-size:17px;padding:8px;min-height:0}
+.dock .go .ic{width:30px;height:30px}
+.dock .pcard{padding:10px 12px;gap:6px;border-radius:16px}
+.mrow{display:flex;align-items:center;gap:8px}
+.mrow .grow{flex:1}
+.mrow2{display:flex;align-items:center;gap:12px}
+.mrow2>input{flex:1;min-width:0}
+.dock .volrow{flex:none;width:128px}
+.dock .volrow input{width:92px}
+.mrow3{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.dock .dots{min-height:26px;justify-content:flex-start;flex-wrap:nowrap}
+.dock .seg{flex:none}
+.dock .bpm{flex:none;display:flex;align-items:baseline;gap:4px;text-align:left}
+.dock .bpm input{width:84px;font-size:42px;text-align:right}
+.dock .bpm small{display:inline}
+.dock .round{width:44px;height:44px}
+.dock .playbtn{width:52px;height:52px}
+.dock .playbtn .ic{width:26px;height:26px}
+.dock .time{font-size:44px}
+.dock .tplay{min-height:46px}
+.dock #beatSeg{display:inline-flex}
+.dock #beatSeg button{flex:none;padding:0 10px;font-size:14px}
+.dock #beatSeg button[data-b="1"]{flex:none}
+@media (max-aspect-ratio:1/1),(max-width:900px){
+  .dock{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"go go" "metro timer"}
+  .dock .go{flex-direction:row;min-height:50px;font-size:17px}
+  .dock .go .ic{width:22px;height:22px}
+}
+@media (max-width:640px){
+  .dock{grid-template-columns:1fr;grid-template-areas:"go" "metro" "timer";max-height:60vh;overflow:auto}
+}
