@@ -13,7 +13,7 @@ const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ
 const fmt = sec => { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
 const fmtMin = sec => sec < 60 ? `${Math.round(sec)} s` : sec < 3600 ? `${Math.round(sec / 60)} min` : `${Math.floor(sec / 3600)} h ${Math.round(sec % 3600 / 60)} min`;
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
-const VERSION = '0.4'; // aumentare a ogni modifica
+const VERSION = '0.6'; // aumentare a ogni modifica
 const root = $('#app');
 
 /* ---------- icone ---------- */
@@ -155,7 +155,11 @@ async function load() {
   if (catalog && ((await DB.get('kv', 'catver').catch(() => 0)) || 0) < catVer) {
     for (const e of catalog.exercises) {
       const ex = await DB.get('ex', e.id);
-      if (ex) { ex.sections = e.sections || []; await DB.put('ex', ex); }
+      if (ex) {
+        ex.sections = e.sections || [];
+        if (ex.builtin) { const [pw, ph] = catalog.pageSize; ex.pages = e.pages.map(([o, l]) => ({ t: 'pack', o, l, w: pw, h: ph })); }
+        await DB.put('ex', ex);
+      }
     }
     await DB.put('kv', catVer, 'catver');
   }
